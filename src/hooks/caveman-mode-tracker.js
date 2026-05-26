@@ -35,6 +35,16 @@ process.stdin.on('end', () => {
       }
     }
 
+    // Korean-language activation: phrases like "한국어 caveman 켜줘",
+    // "동굴인 모드 켜", "caveman 한국어로". Writes 'korean' (= korean-full)
+    // unless the user is asking to disable.
+    if (/(한국어|국어).*(caveman|동굴인)/.test(prompt) ||
+        /(caveman|동굴인).*(한국어|국어)/.test(prompt)) {
+      if (!/(끄|꺼|중지|중단|해제|stop|disable|off)/.test(prompt)) {
+        safeWriteFlag(flagPath, 'korean');
+      }
+    }
+
     // /caveman-stats [--share] — block the prompt and inject stats output as
     // the hook's reason. The script reads the active session log, so we pass
     // transcript_path through when Claude Code provides it.
@@ -85,6 +95,9 @@ process.stdin.on('end', () => {
         } else if (arg === 'wenyan-full') {
           // Canonical alias — config stores as 'wenyan'
           mode = 'wenyan';
+        } else if (arg === 'korean-full') {
+          // Canonical alias — config stores as 'korean'
+          mode = 'korean';
         } else if (VALID_MODES.includes(arg) && !INDEPENDENT_MODES.has(arg)) {
           mode = arg;
         }
@@ -101,7 +114,10 @@ process.stdin.on('end', () => {
     // Detect deactivation — natural language and slash commands
     if (/\b(stop|disable|deactivate|turn off)\b.*\bcaveman\b/i.test(prompt) ||
         /\bcaveman\b.*\b(stop|disable|deactivate|turn off)\b/i.test(prompt) ||
-        /\bnormal mode\b/i.test(prompt)) {
+        /\bnormal mode\b/i.test(prompt) ||
+        /(caveman|동굴인).*(끄|꺼|중지|중단|해제)/.test(prompt) ||
+        /(끄|꺼|중지|중단|해제).*(caveman|동굴인)/.test(prompt) ||
+        /(일반|보통)\s*(모드|말투)/.test(prompt)) {
       try { fs.unlinkSync(flagPath); } catch (e) {}
     }
 
@@ -118,12 +134,18 @@ process.stdin.on('end', () => {
     // — never inject untrusted bytes into model context.
     const activeMode = readFlag(flagPath);
     if (activeMode && !INDEPENDENT_MODES.has(activeMode)) {
+      const isKorean = activeMode.startsWith('korean');
+      const reinforcement = isKorean
+        ? "CAVEMAN 모드 활성 (" + activeMode + "). 음슴체 사용 (~함/~음/~됨). " +
+          "filler 제거 (그냥/좀/약간/솔직히/일단). 한자어 선호 (수정/생성/확인). " +
+          "코드/커밋/보안 경고: 평어체 유지."
+        : "CAVEMAN MODE ACTIVE (" + activeMode + "). " +
+          "Drop articles/filler/pleasantries/hedging. Fragments OK. " +
+          "Code/commits/security: write normal.";
       process.stdout.write(JSON.stringify({
         hookSpecificOutput: {
           hookEventName: "UserPromptSubmit",
-          additionalContext: "CAVEMAN MODE ACTIVE (" + activeMode + "). " +
-            "Drop articles/filler/pleasantries/hedging. Fragments OK. " +
-            "Code/commits/security: write normal."
+          additionalContext: reinforcement
         }
       }));
     }
